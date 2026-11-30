@@ -59,7 +59,7 @@ select:focus,input:focus{outline:2px solid var(--g5);outline-offset:0}
 .chip:disabled{opacity:.4;cursor:default}
 .toggle{display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-size:12.5px;color:var(--ink2);cursor:pointer}
 .toggle input{accent-color:var(--g7);width:16px;height:16px}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:14px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
 .kpi{padding:14px 16px;border-left:4px solid var(--g5)}
 .kpi .t{font-size:10.5px;font-weight:700;color:var(--g7);letter-spacing:.6px;text-transform:uppercase}
 [data-theme="dark"] .kpi .t{color:var(--g3)}
@@ -104,7 +104,12 @@ tbody tr:not(.grp):hover td{background:var(--g1)}
 .notes{font-size:11.5px;color:var(--ink3);margin-top:14px;line-height:1.6}
 .stack{display:flex;flex-direction:column;gap:14px;min-width:0}
 @media print{header .pill,.filters .btn,#q,#csv,#dlx2,.toggle{display:none!important}body{background:#fff}.scroll{max-height:none!important;overflow:visible}.grid{grid-template-columns:1fr}.card{box-shadow:none}header{-webkit-print-color-adjust:exact;print-color-adjust:exact}th,.bar,.fill,.chip.on{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-@media (max-width:1200px){.kpis{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}.filters{grid-template-columns:repeat(2,1fr)}}
+.kpi.wide{grid-column:span 2;background:linear-gradient(120deg,var(--g9),var(--g7));border-left-color:#a5d6a7;cursor:pointer;color:#fff}
+.kpi.wide .t{color:#c8e6c9!important}.kpi.wide .s{color:#c8e6c9}.kpi.wide .v{font-size:23px}
+.duo{display:flex;align-items:flex-end;gap:14px}.duo>div:not(.sep){min-width:0}.duo .sep{width:1px;align-self:stretch;background:rgba(255,255,255,.25);margin:8px 0}
+.codes{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.codes span{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:2px 9px;font-size:11.5px;color:#fff}
+#tCompl td,#tCompl th{padding:6px 8px;font-size:12.5px}#tCompl th{font-size:10px}
+@media (max-width:1200px){.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.filters{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
@@ -143,9 +148,20 @@ tbody tr:not(.grp):hover td{background:var(--g1)}
     <div class="card kpi"><div class="t">Pago asignado a labores</div><div class="v" id="k4">–</div><div class="s">repartido por % de cada labor</div></div>
     <div class="card kpi" id="kSin" style="cursor:pointer" title="Ver el detalle"><div class="t">Pago sin labores cargadas ↓</div><div class="v" id="k5">–</div><div class="s">clic para ver quiénes son</div></div>
     <div class="card kpi"><div class="t">Contratistas con pago</div><div class="v" id="k6">–</div><div class="s">con pago a cuenta &gt; 0</div></div>
+    <div class="card kpi wide" id="kCompl" title="Ver el detalle">
+      <div class="t">Labores primarias de contratistas que también siembran ↓</div>
+      <div class="duo">
+        <div><div class="v" id="k7">–</div><div class="s" id="k7p">del total de labores primarias</div></div>
+        <div class="sep"></div>
+        <div><div class="v" id="k7n">–</div><div class="s" id="k7s">contratistas</div></div>
+        <div class="sep"></div>
+        <div><div class="v" id="k7m">–</div><div class="s" id="k7ms">hacen labores primarias</div></div>
+      </div>
+    </div>
   </section>
 
   <div class="grid">
+    <div class="stack">
     <section class="card panel">
       <div class="ph">
         <div><h2>① Detalle por contratista</h2><div class="desc">Total $ de cada labor y % sobre el total $ del contratista, con el pago a cuenta que le corresponde a cada labor.</div></div>
@@ -158,6 +174,13 @@ tbody tr:not(.grp):hover td{background:var(--g1)}
       </div>
       <div class="scroll"><table id="tDet"></table></div>
     </section>
+    <section class="card panel" id="pCompl">
+      <h2>⑤ Labores primarias de contratistas que también siembran</h2>
+      <div class="desc">Suma el TOTAL$ de las labores cuyo nombre empieza con 1, 17, 31, 4 o 5, solo para los contratistas que además hicieron alguna siembra (labores que empiezan con 2, más el Plus inoculación 18). Respeta los filtros elegidos.</div>
+      <div class="muted" id="complLeg" style="margin:-4px 0 12px;line-height:1.6"></div>
+      <div class="scroll" style="max-height:460px"><table id="tCompl"></table></div>
+    </section>
+    </div>
     <div class="stack">
       <section class="card panel">
         <h2>② Pago a cuenta totalizado por labor</h2>
@@ -195,6 +218,9 @@ const fmtP = n => (n * 100).toLocaleString("es-AR", {minimumFractionDigits: 1, m
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 let LAB = [], PAG = [], live = false;
+/* Indicador ⑤: códigos de labor a sumar y código que identifica las siembras (número inicial del nombre de la labor) */
+const COD_SUMA = [1, 17, 31, 4, 5], COD_SIEMBRA = [2, 18];   // 18 = Plus inoculación, se cuenta como siembra
+const codLabor = lab => { const m = String(lab).match(/^\s*(\d+)/); return m ? +m[1] : null; };
 const FK = ["soc", "lab", "cert", "con", "anio"];
 const state = {soc: new Set(), lab: new Set(), cert: new Set(), con: new Set(), anio: new Set(), months: new Set(), allMonths: true, solo: false, q: "", sortCon: {k: "pago", d: -1}};
 
@@ -441,7 +467,22 @@ function compute() {
   });
   const conConLab = new Set(LAB.map(r => r.con));
   const sinList = Object.values(sinMap).map(o => ({...o, anyLab: conConLab.has(o.con)})).sort((a, b) => b.pago - a.pago);
-  return {pairs, byLab, cons, pc, kTot: rows.reduce((a, r) => a + r.tot, 0), pagoTot, certTot,
+  // ⑤ labores complementarias de contratistas que sembraron (siembra evaluada sin el filtro Labor)
+  const sembraron = new Set(base.filter(r => COD_SIEMBRA.includes(codLabor(r.lab))).map(r => r.con));
+  const compl = {}, complLab = {};
+  rows.filter(r => sembraron.has(r.con) && COD_SUMA.includes(codLabor(r.lab))).forEach(r => {
+    const k = codLabor(r.lab), o = compl[r.con] ||= {con: r.con, tot: 0, por: {}, siembra: 0};
+    o.tot += r.tot; o.por[k] = (o.por[k] || 0) + r.tot;
+    (complLab[k] ||= {}); complLab[k][r.lab] = (complLab[k][r.lab] || 0) + r.tot;
+  });
+  base.filter(r => COD_SIEMBRA.includes(codLabor(r.lab)) && compl[r.con]).forEach(r => compl[r.con].siembra += r.tot);
+  const complList = Object.values(compl).sort((a, b) => b.tot - a.tot);
+  const primRows = rows.filter(r => COD_SUMA.includes(codLabor(r.lab)));
+  const primTot = primRows.reduce((a, r) => a + r.tot, 0), nPrim = new Set(primRows.map(r => r.con)).size;
+  const complSiem = complList.reduce((a, o) => a + o.siembra, 0);
+  const complTot = complList.reduce((a, o) => a + o.tot, 0);
+  const complCod = Object.fromEntries(COD_SUMA.map(k => [k, complList.reduce((a, o) => a + (o.por[k] || 0), 0)]));
+  return {complList, complTot, primTot, nPrim, complSiem, complCod, complLab, nSembraron: sembraron.size, pairs, byLab, cons, pc, kTot: rows.reduce((a, r) => a + r.tot, 0), pagoTot, certTot,
           asigTot: pairs.reduce((a, p) => a + p.asig, 0), sinLab, sinList, nCon: cons.length};
 }
 
@@ -452,6 +493,21 @@ function render() {
   const c = last = compute();
   $("k1").textContent = fmt$(c.kTot); $("k2").textContent = fmt$(c.pagoTot);
   $("k3").textContent = c.certTot ? fmtP(c.pagoTot / c.certTot) : "–";
+  $("k7").textContent = fmt$(c.complTot);
+  $("k7n").textContent = c.complList.length;
+  $("k7s").textContent = `con primarias y siembra (de ${c.nSembraron} que siembran)`;
+  $("k7m").textContent = c.nPrim;
+  $("k7ms").textContent = `contratista${c.nPrim === 1 ? "" : "s"} con labores primarias`;
+  $("k7p").innerHTML = `<b style="color:#fff">${c.primTot ? fmtP(c.complTot / c.primTot) : "–"}</b> de ${fmt$(c.primTot)} en labores primarias`;
+  {
+    const hd = `<thead><tr><th class="l">Contratista</th>${COD_SUMA.map(k => `<th title="${esc(Object.keys(c.complLab[k] || {}).join(" · "))}">Cód. ${k}</th>`).join("")}<th>Total</th><th>$ Siembras</th></tr></thead><tbody>`;
+    const body = c.complList.length ? c.complList.map(o => `<tr><td class="l"><b>${esc(o.con)}</b></td>${COD_SUMA.map(k => `<td>${o.por[k] ? fmt$(o.por[k]) : "–"}</td>`).join("")}<td><b>${fmt$(o.tot)}</b></td><td class="muted">${fmt$(o.siembra)}</td></tr>`).join("") +
+      `<tr class="grp"><td class="l">Total</td>${COD_SUMA.map(k => `<td>${fmt$(c.complCod[k] || 0)}</td>`).join("")}<td>${fmt$(c.complTot)}</td><td>${fmt$(c.complSiem)}</td></tr>`
+      : `<tr><td colspan="${COD_SUMA.length + 3}" class="empty">Ningún contratista con siembra tiene labores 1, 17, 31, 4 o 5 con estos filtros</td></tr>`;
+    const labs = COD_SUMA.filter(k => c.complLab[k]).map(k => `<b>${k}:</b> ` + Object.entries(c.complLab[k]).sort((a, b) => b[1] - a[1]).map(([l, v]) => `${esc(l)} (${fmt$(v)})`).join(" · ")).join("<br>");
+    $("tCompl").innerHTML = hd + body + "</tbody>";
+    $("complLeg").innerHTML = labs ? `<b>Labores incluidas</b><br>${labs}` : "";
+  }
   $("k4").textContent = fmt$(c.asigTot); $("k5").textContent = fmt$(c.sinLab); $("k6").textContent = c.nCon;
 
   // ① detalle
@@ -539,11 +595,14 @@ function tablas() {
     "Pago por labor": [["Labor", "$ Pago a cuenta asignado", "% del total"], ...labs.map(([l, v]) => [l, r2(v), +(v / tl).toFixed(4)]), ["TOTAL", r2(tl), 1]],
     "Contratistas con pago": [["Contratista", "$ Labores (filtro)", "$ Certificado", "$ Pago a cuenta", "% pagado", "Saldo"],
       ...[...c.cons].sort((a, b) => b.pago - a.pago).map(r => [r.con, r2(r.lab), r2(r.cert), r2(r.pago), +r.pct.toFixed(4), r2(r.sal)])],
+    "Labores 1-17-31-4-5 c-siembra": [["Contratista", ...COD_SUMA.map(k => "Cód. " + k), "Total", "$ Siembras"],
+      ...c.complList.map(o => [o.con, ...COD_SUMA.map(k => r2(o.por[k] || 0)), r2(o.tot), r2(o.siembra)]),
+      ["TOTAL", ...COD_SUMA.map(k => r2(c.complCod[k] || 0)), r2(c.complTot), r2(c.complSiem)]],
     "Pagos sin labores": [["Contratista", "Módulo", "Certificado", "$ Pago a cuenta", "Observación"],
       ...c.sinList.map(r => [r.con, [...r.mods].join(" / "), [...r.certs].join(", "), r2(r.pago), r.anyLab ? "Tiene labores fuera del filtro" : "Sin labores en planilla"])],
     "Resumen": [["Indicador", "Valor"], ["Total $ labores", r2(c.kTot)], ["Total $ pago a cuenta", r2(c.pagoTot)],
       ["% pagado s/ certificado", c.certTot ? +(c.pagoTot / c.certTot).toFixed(4) : 0], ["Pago asignado a labores", r2(c.asigTot)],
-      ["Pago sin labores cargadas", r2(c.sinLab)], ["Contratistas con pago", c.nCon], [], ["Filtros aplicados", ""], ...filtrosTxt()]
+      ["Pago sin labores cargadas", r2(c.sinLab)], ["Contratistas con pago", c.nCon], ["Labores primarias de contratistas que siembran", r2(c.complTot)], ["% s/ total labores primarias", c.primTot ? +(c.complTot / c.primTot).toFixed(4) : 0], ["Contratistas con labores primarias y siembra", c.complList.length], ["Contratistas que hacen labores primarias", c.nPrim], [], ["Filtros aplicados", ""], ...filtrosTxt()]
   };
 }
 function loadXLSX() {
@@ -563,7 +622,7 @@ async function downloadExcel() {
       const hdr = rows[0];
       for (let r = 1; r < rows.length; r++) hdr.forEach((h, j) => {
         const cell = ws[X.utils.encode_cell({r, c: j})]; if (!cell || typeof cell.v !== "number") return;
-        cell.z = /%/.test(h) || (n === "Resumen" && /%/.test(rows[r][0])) ? "0.0%" : (/\$|Saldo|Valor/.test(h) ? (n === "Resumen" && /Contratistas/.test(rows[r][0]) ? "0" : '"$" #,##0.00') : "0");
+        cell.z = /%/.test(h) || (n === "Resumen" && /%/.test(rows[r][0])) ? "0.0%" : ((/\$|Saldo|Valor/.test(h) || (n.startsWith("Labores 1") && j > 0)) ? (n === "Resumen" && /Contratistas/i.test(rows[r][0]) ? "0" : '"$" #,##0.00') : "0");
       });
       ws["!autofilter"] = {ref: X.utils.encode_range({s: {r: 0, c: 0}, e: {r: Math.max(0, rows.length - 1), c: hdr.length - 1}})};
       X.utils.book_append_sheet(wb, ws, n);
@@ -596,6 +655,7 @@ $("refresh").onclick = sync;
 $("csv").onclick = exportCSV;
 $("dlx").onclick = $("dlx2").onclick = downloadExcel;
 $("dlp").onclick = () => window.print();
+$("kCompl").onclick = () => $("pCompl").scrollIntoView({behavior: "smooth", block: "start"});
 $("kSin").onclick = () => $("pSin").scrollIntoView({behavior: "smooth", block: "start"});
 [["fSoc", "soc"], ["fLab", "lab"], ["fCert", "cert"], ["fCon", "con"], ["fAnio", "anio"]].forEach(([id, k]) => multiSelect(id, k));
 $("soloPago").onchange = e => { state.solo = e.target.checked; render(); };
