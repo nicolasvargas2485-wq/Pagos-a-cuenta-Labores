@@ -132,7 +132,7 @@ tbody tr:not(.grp):hover td{background:var(--g1)}
 <main>
   <div class="banner" id="banner"></div>
   <section class="card filters" aria-label="Filtros">
-    <div class="f"><label>Sociedad</label><div class="ms" id="fSoc"></div></div>
+    <div class="f"><label>En sociedad</label><div class="ms" id="fSoc"></div></div>
     <div class="f"><label>Labor</label><div class="ms" id="fLab"></div></div>
     <div class="f"><label>Certificación</label><div class="ms" id="fCert"></div></div>
     <div class="f"><label>Contratista</label><div class="ms" id="fCon"></div></div>
@@ -200,7 +200,7 @@ tbody tr:not(.grp):hover td{background:var(--g1)}
     </div>
   </div>
   <div class="notes">
-    • Sociedad, Labor y Meses filtran la planilla de labores (la de pagos no tiene esas columnas). Certificación y Contratista filtran ambas.<br>
+    • En sociedad, Labor y Meses filtran la planilla de labores (la de pagos no tiene esas columnas). Certificación y Contratista filtran ambas.<br>
     • El % de cada labor se calcula sobre el total del contratista con todos los filtros salvo Labor, así el filtro Labor no infla los porcentajes.<br>
     • Los datos se leen en vivo de Google Sheets al abrir y cada 5 minutos. Las planillas deben estar compartidas como «Cualquier persona con el vínculo».
   </div>
@@ -266,13 +266,15 @@ function certTxt(v) { if (typeof v === "number") return String(v); const s = nor
 let QA = {lab: 0, pag: 0};
 function buildLab(rows) {
   const h = rows[0].map(H);
-  const c = {soc: col(h, "SOCIEDAD"), lab: col(h, "LABOR"), con: col(h, "CONTRATISTA"), cert: col(h, "CERTIFICACION", "CERTIFICACIÓN"),
+  let iSoc = col(h, "EN SOCIEDAD", "EN_SOCIEDAD", "ENSOCIEDAD");
+  if (iSoc < 0 && h.length > 9) iSoc = 9;   // columna J
+  const c = {soc: iSoc, lab: col(h, "LABOR"), con: col(h, "CONTRATISTA"), cert: col(h, "CERTIFICACION", "CERTIFICACIÓN"),
              fe: col(h, "FECHA_LABOR", "FECHA LABOR"), tot: col(h, "TOTAL$", "TOTAL $", "TOTAL")};
   if (c.con < 0 || c.tot < 0) throw new Error("No encuentro CONTRATISTA / TOTAL$ en Labores");
   QA.lab = rows.slice(1).filter(r => norm(r[c.con]) && !esNum(r[c.tot])).length;
   return rows.slice(1).map(r => {
     const f = fecha(r[c.fe]);
-    return {soc: norm(r[c.soc]) || "(Sin sociedad)", lab: norm(r[c.lab]) || "(Sin labor)", con: norm(r[c.con]).toUpperCase(),
+    return {soc: (c.soc >= 0 ? norm(r[c.soc]).toUpperCase() : "") || "(Sin dato)", lab: norm(r[c.lab]) || "(Sin labor)", con: norm(r[c.con]).toUpperCase(),
             cert: certTxt(r[c.cert]), m: f.m, y: f.y, tot: num(r[c.tot])};
   }).filter(r => r.con);
 }
@@ -339,7 +341,7 @@ async function getCSV(id) {
 }
 
 function loadSnapshot() {
-  LAB = SNAP.lab.map(([lab, con, cert, fe, tot]) => { const f = fecha(fe); return {soc: "(Sin sociedad)", lab, con, cert, m: f.m, y: f.y, tot: +tot}; });
+  LAB = SNAP.lab.map(([lab, con, cert, fe, tot]) => { const f = fecha(fe); return {soc: "NO", lab, con, cert, m: f.m, y: f.y, tot: +tot}; });
   PAG = SNAP.pag.map(([mod, con, cert, tc, pago, sal]) => ({mod, con, cert, tc: +tc, pago: +pago, sal: +sal}));
 }
 
@@ -580,7 +582,7 @@ function exportCSV() {
 /* ---------- descarga Excel ---------- */
 function filtrosTxt() {
   const t = k => state[k].size ? [...state[k]].join(", ") : "(Todos)";
-  return [["Sociedad", t("soc")], ["Labor", t("lab")], ["Certificación", t("cert")], ["Contratista", t("con")], ["Año", t("anio")],
+  return [["En sociedad", t("soc")], ["Labor", t("lab")], ["Certificación", t("cert")], ["Contratista", t("con")], ["Año", t("anio")],
           ["Meses", state.allMonths ? "Todos" : [...state.months].sort((a, b) => a - b).map(m => MESES[m - 1]).join(", ")],
           ["Solo con pago a cuenta", state.solo ? "Sí" : "No"], ["Datos", live ? "En vivo (Google Sheets)" : "Muestra local"],
           ["Descargado", new Date().toLocaleString("es-AR")]];
